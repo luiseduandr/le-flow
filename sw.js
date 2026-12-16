@@ -5,7 +5,7 @@
    se misturam arquivos novos com antigos.
    A versão nova fica esperando; só troca quando o app mandar SKIP_WAITING
    ou quando todas as janelas do app fecharem. */
-const VERSION = 'v0.9.0';
+const VERSION = 'v0.9.1';
 const CACHE = 'le-flow-v1-' + VERSION;
 const SHELL = [
   './',
