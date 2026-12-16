@@ -224,6 +224,7 @@ svg.ic{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2;
 .push-status{color:var(--muted);font-size:14px;font-weight:600;margin-top:10px}
 .push-error{font-size:12px;font-weight:600;margin-top:6px;word-break:break-word}
 .push-actions{display:flex;gap:8px;align-items:center;margin-top:12px;flex-wrap:wrap}
+  .push-when{width:100%;margin:8px 0 0;padding:12px 14px;border-radius:16px;border:1px solid var(--ring);background:var(--surface);color:var(--text);font-size:14px;font-weight:600;color-scheme:light dark}
 .push-btn{background:var(--flow-green);color:var(--flow-green-deep);font-weight:800;
   border-radius:var(--radius-pill);padding:11px 18px}
 .mt{margin-top:14px}.center{text-align:center}
@@ -338,7 +339,7 @@ svg.ic{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2;
 <div class="app">
   <header class="top">
     <div class="logo">Le' <em>Flow</em></div>
-    <span class="version">v0.8.1</span>
+    <span class="version">v0.8.2</span>
     <button class="icon-btn" data-action="toggle-hide" aria-label="Ocultar valores" id="hideBtn"></button>
     <button class="icon-btn" data-action="toggle-theme" aria-label="Alternar tema" id="themeBtn"></button>
     <button class="icon-btn" data-action="go" data-screen="perfil" aria-label="Perfil" id="profileBtn"></button>
@@ -354,7 +355,7 @@ svg.ic{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2;
 <script src="reminders.js"></script>
 <script>
 "use strict";
-const VERSION = "0.8.1";
+const VERSION = "0.8.2";
 const KEY = "leflow-data-v2";
 
 const ICONS = {

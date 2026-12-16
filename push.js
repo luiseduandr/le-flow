@@ -54,8 +54,12 @@
     var meta = loadMeta();
     var built = window.LeFlowReminders.buildReminders(state, new Date(), meta.reminderMeta);
     meta.reminderMeta = built.meta;
+    var agora = Date.now();
+    meta.customReminders = (meta.customReminders || []).filter(function (r) {
+      return Date.parse(r.fireAt) > agora - 3600000;
+    });
     saveMeta(meta);
-    return built.reminders;
+    return built.reminders.concat(meta.customReminders);
   }
   function api(path, method, body) {
     var meta = device();
@@ -108,11 +112,60 @@
     else if (status === "on")
       buttons = '<button class="ghost-btn" data-push-action="test">Testar</button>' +
                 '<button class="danger-btn" data-push-action="disable">Desativar</button>';
+    var meta = loadMeta();
+    var agendados = (meta.customReminders || []).map(function (r) {
+      var quando = new Date(r.fireAt).toLocaleString("pt-BR",
+        { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+      return '<div class="push-status">Teste agendado: ' + quando +
+        ' <button class="danger-btn" data-push-action="test-cancel" data-id="' +
+        r.id.replace(/[<>&"]/g, "") + '">Cancelar</button></div>';
+    }).join("");
+    var teste = status === "on"
+      ? '<div class="push-status">Teste programado (provisório):</div>' +
+        '<input id="testWhen" type="datetime-local" class="push-when">' +
+        '<div class="push-actions">' +
+        '<button class="ghost-btn" data-push-action="test-schedule">Agendar teste</button>' +
+        "</div>" + agendados
+      : "";
     el.innerHTML = '<div class="push-status">' + STATUS_TEXT[status] +
       (status === "error" && lastError
         ? '<div class="push-error">' + lastError.replace(/[<>&]/g, "") + "</div>" : "") +
       "</div>" +
-      (buttons ? '<div class="push-actions">' + buttons + "</div>" : "");
+      (buttons ? '<div class="push-actions">' + buttons + "</div>" : "") +
+      teste;
+  }
+
+  function scheduleTest() {
+    var input = document.getElementById("testWhen");
+    var quando = input && input.value ? new Date(input.value) : null;
+    if (!quando || isNaN(quando) || quando.getTime() <= Date.now()) {
+      toastWarn("Escolhe um dia e horário futuros.");
+      return;
+    }
+    var meta = loadMeta();
+    meta.customReminders = meta.customReminders || [];
+    meta.customReminders.push({
+      id: "test:" + quando.getTime(),
+      fireAt: quando.toISOString(),
+      title: "Le' Flow",
+      body: "Teste programado funcionando.",
+      tag: "leflow-test-agendado",
+      url: "./?go=pendentes"
+    });
+    saveMeta(meta);
+    api("/sync", "POST", { reminders: buildAgenda() }).then(function () {
+      paint();
+      toast("Teste agendado.");
+    }).catch(function () { toastWarn("Não deu pra agendar. Confere a conexão."); });
+  }
+  function cancelTest(id) {
+    var meta = loadMeta();
+    meta.customReminders = (meta.customReminders || []).filter(function (r) {
+      return r.id !== id;
+    });
+    saveMeta(meta);
+    api("/sync", "POST", { reminders: buildAgenda() }).catch(function () {})
+      .then(function () { paint(); });
   }
 
 
@@ -220,6 +273,8 @@
     if (a === "enable") enable();
     else if (a === "disable") disable();
     else if (a === "test") test();
+    else if (a === "test-schedule") scheduleTest();
+    else if (a === "test-cancel") cancelTest(el.dataset.id);
   });
   window.addEventListener("online", scheduleSync);
 
