@@ -1,0 +1,27 @@
+{
+  "background_color": "#0E0F0C",
+  "description": "Registre gastos, despesas e entradas. Seu dinheiro em flow.",
+  "display": "standalone",
+  "icons": [
+    {
+      "purpose": "any",
+      "sizes": "any",
+      "src": "icons/icon.svg",
+      "type": "image/svg+xml"
+    },
+    {
+      "purpose": "maskable",
+      "sizes": "any",
+      "src": "icons/icon-maskable.svg",
+      "type": "image/svg+xml"
+    }
+  ],
+  "id": "./",
+  "lang": "pt-BR",
+  "name": "Le' Flow — Seu dinheiro em flow",
+  "orientation": "portrait",
+  "scope": "./",
+  "short_name": "Le' Flow",
+  "start_url": "./",
+  "theme_color": "#0E0F0C"
+}
