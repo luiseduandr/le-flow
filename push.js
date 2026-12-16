@@ -115,17 +115,31 @@
       (buttons ? '<div class="push-actions">' + buttons + "</div>" : "");
   }
 
+  function subscribeOnce(reg) {
+    /* Firefox aceita a chave como texto base64url; Chrome prefere bytes */
+    var key = /Firefox/i.test(navigator.userAgent)
+      ? cfg.VAPID_PUBLIC_KEY
+      : urlBase64ToUint8Array(cfg.VAPID_PUBLIC_KEY);
+    return reg.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: key
+    });
+  }
   function subscribeAndRegister() {
     return navigator.serviceWorker.ready.then(function (reg) {
       registration = reg;
       return reg.pushManager.getSubscription().then(function (sub) {
         if (sub) return sub;
-        return reg.pushManager.subscribe({
-          userVisibleOnly: true,
-          applicationServerKey: urlBase64ToUint8Array(cfg.VAPID_PUBLIC_KEY)
+        return subscribeOnce(reg).then(function (created) {
+          /* Firefox Android às vezes resolve null: confirma e tenta de novo */
+          if (created) return created;
+          return reg.pushManager.getSubscription().then(function (again) {
+            return again || subscribeOnce(reg);
+          });
         });
       });
     }).then(function (sub) {
+      if (!sub) throw new Error("O navegador não criou a assinatura push.");
       return api("/subscribe", "POST", {
         subscription: sub.toJSON(),
         reminders: buildAgenda()
