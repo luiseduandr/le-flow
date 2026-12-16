@@ -108,59 +108,13 @@
     else if (status === "on")
       buttons = '<button class="ghost-btn" data-push-action="test">Testar</button>' +
                 '<button class="danger-btn" data-push-action="disable">Desativar</button>';
-    var meta = loadMeta();
-    var ntfy = "";
-    if (configured()) {
-      if (meta.ntfyEnabled && meta.ntfyTopic) {
-        ntfy = '<div class="push-status">Plano B (ntfy) ativo. Código do canal:</div>' +
-          '<div class="push-topic">' + meta.ntfyTopic.replace(/[<>&]/g, "") + "</div>" +
-          '<div class="push-actions">' +
-          '<a class="ghost-btn" target="_blank" rel="noopener" href="https://ntfy.sh/' +
-            encodeURIComponent(meta.ntfyTopic) + '">Abrir no ntfy</a>' +
-          '<button class="ghost-btn" data-push-action="ntfy-test">Testar</button>' +
-          '<button class="danger-btn" data-push-action="ntfy-disable">Desativar plano B</button>' +
-          "</div>";
-      } else {
-        ntfy = '<div class="push-status">Plano B pelo app ntfy, sem depender do Chrome.</div>' +
-          '<input id="ntfyToken" type="password" autocomplete="off" ' +
-          'placeholder="Token do ntfy (tk_...)" class="push-token">' +
-          '<div class="push-actions">' +
-          '<button class="ghost-btn" data-push-action="ntfy-enable">Ativar plano B (ntfy)</button>' +
-          "</div>";
-      }
-    }
     el.innerHTML = '<div class="push-status">' + STATUS_TEXT[status] +
       (status === "error" && lastError
         ? '<div class="push-error">' + lastError.replace(/[<>&]/g, "") + "</div>" : "") +
       "</div>" +
-      (buttons ? '<div class="push-actions">' + buttons + "</div>" : "") +
-      ntfy;
+      (buttons ? '<div class="push-actions">' + buttons + "</div>" : "");
   }
 
-  function ntfyEnableSilent() {
-    return api("/ntfy", "POST", { reminders: buildAgenda() }).then(function (res) {
-      var meta = loadMeta();
-      meta.ntfyTopic = res.topic; meta.ntfyEnabled = true; saveMeta(meta);
-      paint();
-    }).catch(function () {});
-  }
-  function ntfyEnable() {
-    var input = document.getElementById("ntfyToken");
-    var token = input ? input.value.trim() : "";
-    api("/ntfy", "POST", { reminders: buildAgenda(), ntfyToken: token || undefined }).then(function (res) {
-      var meta = loadMeta();
-      meta.ntfyTopic = res.topic; meta.ntfyEnabled = true; saveMeta(meta);
-      paint();
-      toast("Plano B ativo. Assina o código no app ntfy.");
-    }).catch(function () { toastWarn("Não deu pra ativar o plano B."); });
-  }
-  function ntfyDisable() {
-    api("/ntfy", "DELETE", {}).catch(function () {}).then(function () {
-      var meta = loadMeta();
-      meta.ntfyEnabled = false; meta.ntfyTopic = null; saveMeta(meta);
-      paint(); toast("Plano B desativado.");
-    });
-  }
 
   function subscribeOnce(reg) {
     /* Firefox aceita a chave como texto base64url; Chrome prefere bytes */
@@ -238,16 +192,15 @@
   function syncNow() {
     if (!supported() || !configured()) return;
     var meta = loadMeta();
-    if (!meta.enabled && !meta.ntfyEnabled) return;
+    if (!meta.enabled) return;
     if (syncing) { syncQueued = true; return; }
     syncing = true;
     api("/sync", "POST", { reminders: buildAgenda() })
       .catch(function (err) {
         /* servidor perdeu o aparelho (ex.: assinatura expirada): re-registra */
-        if (String(err && err.message).match(/push-api-(401|404)/)) {
-          if (meta.ntfyEnabled) return ntfyEnableSilent();
-          if (meta.enabled && Notification.permission === "granted")
-            return subscribeAndRegister().catch(function () {});
+        if (String(err && err.message).match(/push-api-(401|404)/) &&
+            Notification.permission === "granted") {
+          return subscribeAndRegister().catch(function () {});
         }
       })
       .then(function () {
@@ -267,9 +220,6 @@
     if (a === "enable") enable();
     else if (a === "disable") disable();
     else if (a === "test") test();
-    else if (a === "ntfy-enable") ntfyEnable();
-    else if (a === "ntfy-disable") ntfyDisable();
-    else if (a === "ntfy-test") test();
   });
   window.addEventListener("online", scheduleSync);
 
