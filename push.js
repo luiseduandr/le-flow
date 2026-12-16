@@ -7,7 +7,8 @@
   "use strict";
   var META_KEY = "leflow-push-v1";
   var cfg = window.LEFLOW_CONFIG || {};
-  var status = "loading"; /* loading|unsupported|unconfigured|denied|off|on|error */
+  var status = "loading";
+  var lastError = ""; /* loading|unsupported|unconfigured|denied|off|on|error */
   var registration = null;
   var syncTimer = null;
   var syncing = false;
@@ -82,7 +83,11 @@
         status = sub ? "on" : "off";
         paint();
       });
-    }).catch(function () { status = "error"; paint(); });
+    }).catch(function (e) { lastError = descreverErro(e); status = "error"; paint(); });
+  }
+  function descreverErro(e) {
+    if (!e) return "";
+    return (e.name ? e.name + ": " : "") + (e.message || String(e));
   }
 
   var STATUS_TEXT = {
@@ -103,7 +108,10 @@
     else if (status === "on")
       buttons = '<button class="ghost-btn" data-push-action="test">Testar</button>' +
                 '<button class="danger-btn" data-push-action="disable">Desativar</button>';
-    el.innerHTML = '<div class="push-status">' + STATUS_TEXT[status] + "</div>" +
+    el.innerHTML = '<div class="push-status">' + STATUS_TEXT[status] +
+      (status === "error" && lastError
+        ? '<div class="push-error">' + lastError.replace(/[<>&]/g, "") + "</div>" : "") +
+      "</div>" +
       (buttons ? '<div class="push-actions">' + buttons + "</div>" : "");
   }
 
@@ -130,12 +138,17 @@
 
   function enable() {
     if (!supported() || !configured()) { refreshStatus(); return; }
-    Notification.requestPermission().then(function (perm) {
+    lastError = "";
+    navigator.serviceWorker.register("sw.js").then(function (reg) {
+      registration = reg;
+      return Notification.requestPermission();
+    }).then(function (perm) {
       if (perm !== "granted") { status = "denied"; paint(); return; }
       return subscribeAndRegister().then(function () {
         toast("Notificações ativadas.");
       });
-    }).catch(function () {
+    }).catch(function (e) {
+      lastError = descreverErro(e);
       status = "error"; paint();
       toastWarn("Não deu pra ativar. Tenta de novo.");
     });
@@ -232,7 +245,7 @@
         return subscribeAndRegister().catch(function () {});
       }
     }).then(function () { syncNow(); })
-      .catch(function () { status = "error"; paint(); });
+      .catch(function (e) { lastError = descreverErro(e); status = "error"; paint(); });
   }
 
   window.LeFlowPush = {
