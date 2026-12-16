@@ -28,6 +28,13 @@
     var p = dayISO.split("-").map(Number);
     return new Date(p[0], p[1] - 1, p[2], hour, 0, 0, 0);
   }
+  function atTime(dayISO, hhmm, fallbackHour) {
+    var m = /^(\d{1,2}):(\d{2})$/.exec(String(hhmm || ""));
+    var p = dayISO.split("-").map(Number);
+    if (!m) return new Date(p[0], p[1] - 1, p[2], fallbackHour, 0, 0, 0);
+    return new Date(p[0], p[1] - 1, p[2],
+      Math.min(23, Number(m[1])), Math.min(59, Number(m[2])), 0, 0);
+  }
   function addDays(dayISO, days) {
     var p = dayISO.split("-").map(Number);
     return isoDay(new Date(p[0], p[1] - 1, p[2] + days));
@@ -89,33 +96,37 @@
       pendentes.forEach(function (m) {
         if (m.date < today) { overdue.push(m); return; }
         if (m.date > horizon) return;
-        var body;
-        if (hide) {
-          body = m.type === "receita"
-            ? "Você tem um valor a receber hoje."
-            : "Você tem um vencimento hoje.";
-        } else {
-          body = m.type === "receita"
-            ? m.desc + " · " + fmtMoney(m.amount) + " a receber hoje"
-            : m.desc + " · " + fmtMoney(m.amount) + " vence hoje";
-        }
-        reminders.push({
-          id: "due:" + m.id + ":" + m.date,
-          fireAt: atHour(m.date, DUE_HOUR).toISOString(),
-          title: "Le' Flow",
-          body: body,
-          tag: "leflow-due-" + m.id,
-          url: "./?go=pendentes"
+        var antes = notif.dueBefore || "dia";
+        [["dia", 0, "hoje"], ["antes", -1, "amanhã"]].forEach(function (opt) {
+          if (antes !== "ambos" && antes !== opt[0]) return;
+          var body;
+          if (hide) {
+            body = m.type === "receita"
+              ? "Você tem um valor a receber " + opt[2] + "."
+              : "Você tem um vencimento " + opt[2] + ".";
+          } else {
+            body = m.type === "receita"
+              ? m.desc + " · " + fmtMoney(m.amount) + " a receber " + opt[2]
+              : m.desc + " · " + fmtMoney(m.amount) + " vence " + opt[2];
+          }
+          reminders.push({
+            id: (opt[0] === "antes" ? "due-antes:" : "due:") + m.id + ":" + m.date,
+            fireAt: atTime(addDays(m.date, opt[1]), notif.dueTime, DUE_HOUR).toISOString(),
+            title: "Le' Flow",
+            body: body,
+            tag: "leflow-due-" + m.id,
+            url: "./?go=pendentes"
+          });
         });
       });
 
-      if (overdue.length) {
+      if (overdue.length && notif.overdue !== false) {
         var key = hashIds(overdue.map(function (m) { return m.id + ":" + m.date; }));
         var fireAt;
         if (nextMeta.overdue && nextMeta.overdue.key === key && nextMeta.overdue.fireAt) {
           fireAt = nextMeta.overdue.fireAt; // mesmo conjunto: mantém a data já marcada
         } else {
-          fireAt = atHour(addDays(today, 1), DUE_HOUR).toISOString();
+          fireAt = atTime(addDays(today, 1), notif.dueTime, DUE_HOUR).toISOString();
           nextMeta.overdue = { key: key, fireAt: fireAt };
         }
         var obody;
@@ -148,7 +159,7 @@
     if (notif.add) {
       for (var i = 0; i < DAILY_DAYS; i++) {
         var day = addDays(today, i);
-        var when = atHour(day, DAILY_HOUR);
+        var when = atTime(day, notif.dailyTime, DAILY_HOUR);
         if (when.getTime() <= now.getTime()) continue;
         reminders.push({
           id: "daily:" + day,
@@ -181,7 +192,8 @@
               (m.status === "efetivada" || m.status === "pendente");
           })
           .reduce(function (a, m) { return a + (Number(m.amount) || 0); }, 0);
-        if (used < limit * BUDGET_PCT) return;
+        var pctLimite = Math.min(100, Math.max(50, Number(notif.budgetPct) || 80)) / 100;
+        if (used < limit * pctLimite) return;
         var bkey = div.id + ":" + month;
         var bFire = nextMeta.budget[bkey];
         if (!bFire) {

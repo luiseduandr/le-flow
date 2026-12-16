@@ -149,7 +149,12 @@ svg.ic{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2;
 .quick{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
 .quick button{background:var(--surface);font-weight:800;font-size:12px;padding:8px 13px;border-radius:999px}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-.switch-row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 0;border-bottom:1px solid var(--ring)}
+.chev{color:var(--muted);font-size:20px;font-weight:800}
+  .reminder-off .name,.reminder-off .meta{opacity:.45}
+  .range-row{display:flex;align-items:center;gap:14px}
+  .range-row input[type=range]{flex:1;accent-color:var(--flow-green);height:36px}
+  .range-pct{font-size:24px;font-weight:900;min-width:76px;text-align:right}
+  .switch-row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 0;border-bottom:1px solid var(--ring)}
 .switch-row .t{font-weight:600}.switch-row .d{color:var(--muted);font-size:12px;margin-top:2px;line-height:1.4}
 .switch{flex:0 0 56px;height:32px;border-radius:999px;background:var(--surface);position:relative;transition:.18s}
 .switch i{position:absolute;top:4px;left:4px;width:24px;height:24px;border-radius:50%;background:var(--muted);transition:.18s}
@@ -339,7 +344,7 @@ svg.ic{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2;
 <div class="app">
   <header class="top">
     <div class="logo">Le' <em>Flow</em></div>
-    <span class="version">v0.8.2</span>
+    <span class="version">v0.9.0</span>
     <button class="icon-btn" data-action="toggle-hide" aria-label="Ocultar valores" id="hideBtn"></button>
     <button class="icon-btn" data-action="toggle-theme" aria-label="Alternar tema" id="themeBtn"></button>
     <button class="icon-btn" data-action="go" data-screen="perfil" aria-label="Perfil" id="profileBtn"></button>
@@ -355,7 +360,7 @@ svg.ic{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2;
 <script src="reminders.js"></script>
 <script>
 "use strict";
-const VERSION = "0.8.2";
+const VERSION = "0.9.0";
 const KEY = "leflow-data-v2";
 
 const ICONS = {
@@ -429,7 +434,7 @@ function seed(){
   const m=thisMonth(), d=day=>`${m}-${String(day).padStart(2,"0")}`;
   return {
     theme:"dark", hide:false, userName:"Luis Eduardo", initialBalance:0,
-    method:"percent", seedData:false, notif:{due:true,budget:true,add:false},
+    method:"percent", seedData:false, notif:{due:true,budget:true,add:false,dueTime:"09:00",dueBefore:"dia",overdue:true,budgetPct:80,dailyTime:"20:00"},
     accounts:[{id:"conta",name:"Conta corrente"},{id:"reserva",name:"Reserva"},{id:"dinheiro",name:"Dinheiro"}],
     divisions:[
       {id:"essenciais",name:"Essenciais",percent:50,fixed:50000,isReserve:false},
@@ -451,6 +456,7 @@ function seed(){
 }
 let state;
 try{ state = JSON.parse(localStorage.getItem(KEY)) || seed(); }catch(e){ state = seed(); }
+state.notif = Object.assign({due:true,budget:true,add:false,dueTime:"09:00",dueBefore:"dia",overdue:true,budgetPct:80,dailyTime:"20:00"}, state.notif || {});
 const ui = { screen:"inicio", month:thisMonth(), filter:"todas", query:"", calDay:null, formType:"despesa", editingId:null, divisionId:null, divFrom:"inicio", payId:null, catEditId:null, sortExtrato:"data-desc", sortCompromissos:"data-asc", sortUltimas:"data-desc", sortWhich:null, quickKind:"despesa", quickCatId:null, resumoKind:"despesa", sortResumoPend:"data-asc", sortResumoDone:"data-desc", walletAccount:"todas", tickerVals:{} };
 function save(){ localStorage.setItem(KEY, JSON.stringify(state));
   if(window.LeFlowPush) window.LeFlowPush.scheduleSync(); }
@@ -953,6 +959,56 @@ function switchRow(title,desc,key){
   return `<div class="switch-row"><div><div class="t">${title}</div><div class="d">${desc}</div></div>
     <button class="switch ${on?"on":""}" data-action="switch" data-v="${key}" aria-label="${title}"><i></i></button></div>`;
 }
+function reminderMeta(kind){
+  const n=state.notif;
+  if(kind==="vencimento"){
+    if(!n.due) return "Desligado";
+    const quando=n.dueBefore==="antes"?"1 dia antes":n.dueBefore==="ambos"?"1 dia antes e no dia":"no dia";
+    return `Às ${n.dueTime}, ${quando}${n.overdue?" · resumo de atrasados":""}`;
+  }
+  if(kind==="orcamento") return n.budget?`Avisar em ${n.budgetPct}% do limite da divisão`:"Desligado";
+  return n.add?`Às ${n.dailyTime}, lembrar de registrar o dia`:"Desligado";
+}
+function reminderOn(kind){
+  return kind==="vencimento"?state.notif.due:kind==="orcamento"?state.notif.budget:state.notif.add;
+}
+function reminderRow(kind,title){
+  return `<button class="row ${reminderOn(kind)?"":"reminder-off"}" data-action="reminder-open" data-v="${kind}">
+    <div class="main"><div class="name">${title}</div><div class="meta">${reminderMeta(kind)}</div></div>
+    <span class="chev">›</span></button>`;
+}
+function openReminderSheet(kind){
+  const n=state.notif;
+  ui.reminderKind=kind;
+  ui.reminderDraft={on:reminderOn(kind),dueTime:n.dueTime,dueBefore:n.dueBefore,
+    overdue:n.overdue,budgetPct:n.budgetPct,dailyTime:n.dailyTime};
+  renderReminderSheet();
+}
+function renderReminderSheet(){
+  const kind=ui.reminderKind,d=ui.reminderDraft;
+  const titles={vencimento:"Vencimento",orcamento:"Orçamento",diario:"Diário"};
+  const sw=(label,key,on)=>`<div class="switch-row"><div><div class="t">${label}</div></div>
+    <button class="switch ${on?"on":""}" data-action="reminder-toggle" data-v="${key}" aria-label="${label}"><i></i></button></div>`;
+  let body=sw("Ligado","on",d.on);
+  if(kind==="vencimento"){
+    body+=`<div class="field mt"><label>Horário</label><input type="time" id="remTime" value="${d.dueTime}"></div>
+    <div class="field"><label>Antecedência</label><div class="chips">
+      ${[["dia","No dia"],["antes","1 dia antes"],["ambos","Os dois"]].map(([v,l])=>
+        `<button class="chip ${d.dueBefore===v?"on":""}" data-action="reminder-antes" data-v="${v}">${l}</button>`).join("")}
+    </div></div>${sw("Resumo de atrasados","overdue",d.overdue)}`;
+  }else if(kind==="orcamento"){
+    body+=`<div class="field mt"><label>Limite do alerta</label>
+      <div class="range-row"><input type="range" id="remPct" min="50" max="100" step="5" value="${d.budgetPct}">
+      <span class="range-pct" id="remPctVal">${d.budgetPct}%</span></div></div>`;
+  }else{
+    body+=`<div class="field mt"><label>Horário</label><input type="time" id="remTime" value="${d.dailyTime}"></div>`;
+  }
+  openSheet(`<h2>${titles[kind]}</h2>${body}
+    <button class="pill-btn" data-action="reminder-apply" style="width:100%;margin-top:16px">Aplicar</button>`);
+  const pct=$("#remPct");
+  if(pct) pct.addEventListener("input",()=>{ ui.reminderDraft.budgetPct=Number(pct.value);
+    $("#remPctVal").textContent=pct.value+"%"; });
+}
 function screenPerfil(){
   return `<div class="monthbar"><h1>Perfil</h1><span class="version">v${VERSION}</span></div>
   <section class="card" style="margin-top:0"><h2>${esc(state.userName)}</h2>
@@ -968,15 +1024,17 @@ function screenPerfil(){
     <div class="div-edit">
       <input id="newAccountName" placeholder="Nova conta (ex.: Cartão)" style="grid-column:1/3">
       <button class="add" data-action="account-add" aria-label="Adicionar conta">${icon("plus")}</button></div></section>
-  <section class="card"><h2>Preferências</h2>
-    ${switchRow("Tema escuro","Claro e escuro, na identidade do Le' Flow.","theme")}
-    ${switchRow("Ocultar valores","Esconde os números em todas as telas.","hide")}
-    ${switchRow("Lembrete de vencimento","Avisar despesas e receitas pendentes.","due")}
-    ${switchRow("Alerta de orçamento","Avisar quando uma divisão apertar.","budget")}
-    ${switchRow("Lembrete diário","Lembrar de registrar os gastos do dia.","add")}
+  <div class="sec-head"><h2 class="sec-title">Configurações</h2></div>
+  <section class="card"><h2>Aparência</h2>
+    ${switchRow("Tema escuro","","theme")}
+    ${switchRow("Ocultar valores","","hide")}
   </section>
   <section class="card"><h2>Notificações</h2>
-    <div id="pushSection"></div></section>
+    <div id="pushSection"></div>
+    ${reminderRow("vencimento","Vencimento")}
+    ${reminderRow("orcamento","Orçamento")}
+    ${reminderRow("diario","Diário")}
+  </section>
   <section class="card"><h2>Dados</h2>
     <p class="small mt">Tudo fica salvo neste aparelho (navegador). Exporta um backup
     antes de trocar de celular ou limpar o navegador.</p>
@@ -1348,6 +1406,18 @@ document.addEventListener("click",e=>{
     if(amount<=0){ toastWarn("Coloca um valor maior que zero."); return; }
     state.budgetTransfers.push({id:uid(),month:ui.month,fromId,toId,amount,date:todayISO()});
     save(); render(); toast("Orçamento transferido."); }
+  else if(a==="reminder-open") openReminderSheet(el.dataset.v);
+  else if(a==="reminder-toggle"){
+    const d=ui.reminderDraft; d[el.dataset.v]=!d[el.dataset.v]; renderReminderSheet(); }
+  else if(a==="reminder-antes"){ ui.reminderDraft.dueBefore=el.dataset.v; renderReminderSheet(); }
+  else if(a==="reminder-apply"){
+    const kind=ui.reminderKind,d=ui.reminderDraft,n=state.notif;
+    const time=$("#remTime");
+    if(kind==="vencimento"){ n.due=d.on; n.dueBefore=d.dueBefore; n.overdue=d.overdue;
+      if(time&&time.value) n.dueTime=time.value; }
+    else if(kind==="orcamento"){ n.budget=d.on; n.budgetPct=d.budgetPct; }
+    else { n.add=d.on; if(time&&time.value) n.dailyTime=time.value; }
+    save(); closeSheet(); render(); toast("Lembrete atualizado."); }
   else if(a==="switch"){
     const k=el.dataset.v;
     if(k==="theme") state.theme=state.theme==="dark"?"light":"dark";
